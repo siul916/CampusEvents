@@ -1,0 +1,33 @@
+# CEMS requirements traceability
+
+## Lesson 01
+
+See the [Lesson 01 verification record](../README.md#lesson-01-verification) for the MVC baseline and SRS §3.1–3.2 and §9.2.
+
+## Lesson 02
+
+| Requirement | Implementation and observed evidence | Status |
+| --- | --- | --- |
+| UC-001 | Opened the public catalog and followed the Library Research Night link in the browser. Search, filtering, pagination, and registration availability remain. | Partial |
+| FR-SRH-001 / BR-EVT-005 | The SQL Server catalog test passed. The Development browser displayed only Library Research Night and Career Networking Lunch, in that order. | Verified for this slice |
+| FR-SRH-002 | The catalog integration test passed, including equal-start ordering by ID. | Verified for this slice |
+| FR-SRH-003 | Library Research Night rendered its Details page. The Draft and unknown ID test verified the error view and HTTP 404. | Verified for this slice |
+| FR-SRH-004 | Details rendered the category, location, schedule, organizer, and configured capacity. Remaining registration availability depends on registration data. | Partial |
+| FR-SRH-008 | The current Details query accepts Published events. Direct access to previously published Cancelled events is deferred. | Deferred |
+| BR-EVT-001 / BR-EVT-003 / BR-EVT-004 | LocalDB applied InitialCemsCatalog with the date and capacity checks and the required Category foreign key. | Verified in applied schema |
+| BR-CAT-001 | Category-name uniqueness is deferred. | Deferred |
+| BR-CAT-002 | The applied migration created the Event–Category foreign key with ON DELETE NO ACTION. | Verified in applied schema |
+| NFR-SEC-004–005 / NFR-ACC-002–003 / NFR-COM-002 | Development connection uses User Secrets. The controlled Details error passed automated verification. Keyboard and narrow-viewport checks are pending. | Partial |
+| NFR-PER-001–002 | The catalog filters and sorts with a database query. Pagination remains pending. | Partial |
+| AC-001 / AC-005 / AC-008–011 / AC-013 | Verified the LocalDB migration, catalog, first event Details page, and two SQL Server controller tests on Windows. | Partial |
+
+### Observed verification
+
+- SQL Server 2025 Express LocalDB applied `20261124005420_InitialCemsCatalog` successfully.
+- `dotnet test --no-build` reported 2 passed, 0 failed, and 0 skipped in 10.2 seconds on Windows, against LocalDB.
+- The complete Lesson 02 test assembly reported 5 passed, 0 failed, and 0 skipped in 11 seconds against LocalDB. The three development seed cases covered empty data, an existing unrelated event, and an existing seed event.
+- Browser observations used the Development app at `http://localhost:5266`.
+
+### Pending verification
+
+- Verify keyboard focus, narrow-viewport rendering, and the empty catalog in a disposable Development database.
