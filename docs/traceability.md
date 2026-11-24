@@ -62,3 +62,13 @@ On 2026-11-24, the Windows LocalDB run reported 39 passed, 0 failed, and 0 skipp
 | FR-EVT-006 / BR-AUT-004 | Edit allows owned Drafts. Tests covered approved-field updates and rejection of foreign, Published, and Cancelled Events. | Partial |
 
 On the local Development site, signed in as Organizer, created a test Event and confirmed it appeared as Draft in Manage My Events. Edited its title and verified the updated title and Draft status after saving.
+
+## Lesson 06
+
+On 2026-11-24, the Windows LocalDB run reported 59 passed, 0 failed, and 0 skipped in 235.0 seconds.
+
+| Requirement | Implementation and observed evidence | Status |
+| --- | --- | --- |
+| FR-EVT-010 / FR-SRH-008 / BR-EVT-007 | Published a future test Draft in the browser, observed it in the catalog, then cancelled it. Its direct Details link displayed the cancellation notice. The SQL Server regression also confirmed exclusion from the catalog after cancellation. | Verified for this slice |
+| FR-EVT-004 / FR-EVT-006 / BR-EVT-009–010 | The tests verified Draft and Published edits, refused Cancelled edits, and preserved ownership and server-managed fields. Registration capacity constraints remain for the registration workflow. | Partial |
+| BR-AUT-004 / NFR-SEC-003 | Lifecycle HTTP tests exercised Organizer authorization, foreign ownership and antiforgery. The deletion test confirmed that GET preserves a Draft and an authorized POST deletes the isolated test row. | Verified for this slice |
