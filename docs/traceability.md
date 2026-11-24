@@ -72,3 +72,16 @@ On 2026-11-24, the Windows LocalDB run reported 59 passed, 0 failed, and 0 skipp
 | FR-EVT-010 / FR-SRH-008 / BR-EVT-007 | Published a future test Draft in the browser, observed it in the catalog, then cancelled it. Its direct Details link displayed the cancellation notice. The SQL Server regression also confirmed exclusion from the catalog after cancellation. | Verified for this slice |
 | FR-EVT-004 / FR-EVT-006 / BR-EVT-009–010 | The tests verified Draft and Published edits, refused Cancelled edits, and preserved ownership and server-managed fields. Registration capacity constraints remain for the registration workflow. | Partial |
 | BR-AUT-004 / NFR-SEC-003 | Lifecycle HTTP tests exercised Organizer authorization, foreign ownership and antiforgery. The deletion test confirmed that GET preserves a Draft and an authorized POST deletes the isolated test row. | Verified for this slice |
+
+## Lesson 07
+
+- Applied `AddParticipantRegistrations` to Windows SQL Server Express LocalDB. The migration created the Registration table, its restricted foreign keys, and the unique User/Event index.
+- The first cumulative run discovered 72 cases. It reported 70 passed, 2 failed, and 0 skipped. The catalog alert was missing for an unavailable Draft; the other failure was a LocalDB timeout in temporary-database cleanup. After adding the alert, a targeted rerun reported 5 passed, including both previously failing cases.
+- The final build compiled without warnings or errors. In the browser, registered for Library Research Night, saw the remaining count drop from 60 to 59, found the entry in My Registrations, cancelled it, and verified that capacity returned to 60.
+
+| Requirement | Implementation and observed evidence | Status |
+| --- | --- | --- |
+| UC-003 / FR-REG-001–005 / BR-REG-001–004 | SQL Server service and HTTP tests covered successful insertion, duplicates, Draft refusal, and competing requests for the last seat. | Verified for this slice |
+| UC-004 / FR-REG-006–008 / BR-REG-005–006 | The HTTP ownership check passed. Browser verification confirmed cancellation and recovery of the place. | Partial |
+| FR-SRH-004 / FR-SRH-008 | Details shows the current and remaining counts from the database. Inherited public catalog and Cancelled Details tests are retained. | Verified for this slice |
+| FR-EVT-011 / BR-EVT-008 / BR-EVT-009 | SQL Server HTTP cases passed for Draft deletion refusal with registrations and competing registration and capacity edits. | Verified for this slice |
