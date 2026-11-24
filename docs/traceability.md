@@ -85,3 +85,16 @@ On 2026-11-24, the Windows LocalDB run reported 59 passed, 0 failed, and 0 skipp
 | UC-004 / FR-REG-006–008 / BR-REG-005–006 | The HTTP ownership check passed. Browser verification confirmed cancellation and recovery of the place. | Partial |
 | FR-SRH-004 / FR-SRH-008 | Details shows the current and remaining counts from the database. Inherited public catalog and Cancelled Details tests are retained. | Verified for this slice |
 | FR-EVT-011 / BR-EVT-008 / BR-EVT-009 | SQL Server HTTP cases passed for Draft deletion refusal with registrations and competing registration and capacity edits. | Verified for this slice |
+
+## Lesson 08
+
+On 2026-11-24, applied `EnforceCategoryNameUniqueness` to Development LocalDB. The migration checks existing names before narrowing the column and creating the case-insensitive unique index. The targeted SQL Server run reported 15 passed, 0 failed, and 0 skipped in 67.7 seconds.
+
+| Workflow | Observed automated evidence |
+| --- | --- |
+| Organizer roster | Owned access, foreign denial, and the dual Organizer/Administrator exception passed. |
+| Administrator oversight | Role protection, eligible cross-owner cancellation with stable ownership, invalid-state refusal and antiforgery checks passed. |
+| Organizer membership | Grant and removal changed only the selected role membership. |
+| Categories | Case-variant conflict, database uniqueness and protection of referenced Categories passed. |
+
+The cumulative run and manual review of Administration navigation are tracked in Lesson 09.
