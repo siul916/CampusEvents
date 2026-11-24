@@ -31,3 +31,14 @@ See the [Lesson 01 verification record](../README.md#lesson-01-verification) for
 ### Pending verification
 
 - Verify keyboard focus, narrow-viewport rendering, and the empty catalog in a disposable Development database.
+
+## Lesson 03
+
+| Requirement | Implementation and observed evidence | Status |
+| --- | --- | --- |
+| UC-001 / FR-SRH-001 | The Events catalog combines title or location search and Category filtering with Published upcoming eligibility. Browser checks confirmed the Library search and Career filter. SQL Server tests passed for combined criteria and empty results. | Verified for this slice |
+| FR-SRH-002 | SQL Server tests passed for stable start-time/ID ordering and page boundaries at 10, 25, and 50 results. | Verified for this slice |
+| FR-SRH-003 | The existing Draft and unknown Event Details checks passed. | Verified for this slice |
+| NFR-PER-001–002 | The filtered query counts matches and uses SQL Server pagination before materializing the result page. | Verified for this slice |
+
+On 2026-11-24, `dotnet test --no-build` reported 20 passed, 0 failed, and 0 skipped in 47.0 seconds on Windows with LocalDB. Coverage included page normalization, invalid page sizes, and rendered HTTP error responses. A manual browser check of the final pager at narrow widths remains open.
