@@ -42,3 +42,10 @@ See the [Lesson 01 verification record](../README.md#lesson-01-verification) for
 | NFR-PER-001–002 | The filtered query counts matches and uses SQL Server pagination before materializing the result page. | Verified for this slice |
 
 On 2026-11-24, `dotnet test --no-build` reported 20 passed, 0 failed, and 0 skipped in 47.0 seconds on Windows with LocalDB. Coverage included page normalization, invalid page sizes, and rendered HTTP error responses. A manual browser check of the final pager at narrow widths remains open.
+
+## Lesson 04
+
+- Applied `AddIdentityAuthentication` to the existing Development database on SQL Server Express LocalDB. The browser still displayed the two existing public Events after the upgrade.
+- Verified registration, sign-in, access to Participant Area, and sign-out in the local browser. The Organizer and Administrator test accounts each displayed their assigned role after signing in.
+- The Windows LocalDB test run reported 28 passed, 0 failed, and 0 skipped in 93 seconds. It included the inherited catalog checks and the authentication and authorization HTTP checks.
+- Development credentials are stored in User Secrets. The manual legacy-email conflict scenario remains unverified.
