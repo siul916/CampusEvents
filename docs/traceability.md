@@ -49,3 +49,16 @@ On 2026-11-24, `dotnet test --no-build` reported 20 passed, 0 failed, and 0 skip
 - Verified registration, sign-in, access to Participant Area, and sign-out in the local browser. The Organizer and Administrator test accounts each displayed their assigned role after signing in.
 - The Windows LocalDB test run reported 28 passed, 0 failed, and 0 skipped in 93 seconds. It included the inherited catalog checks and the authentication and authorization HTTP checks.
 - Development credentials are stored in User Secrets. The manual legacy-email conflict scenario remains unverified.
+
+## Lesson 05
+
+On 2026-11-24, the Windows LocalDB run reported 39 passed, 0 failed, and 0 skipped in 145.7 seconds. The suite includes the 28 inherited cases and 11 Organizer workflow cases.
+
+| Requirement | Implementation and observed evidence | Status |
+| --- | --- | --- |
+| UC-005 / FR-EVT-001–003 | Organizer Create persists a Draft under the authenticated user's ID. The HTTP test verified the saved values and ignored forged ownership and status. | Partial |
+| FR-EVT-005 / BR-AUT-002 | Manage restricts access to Organizers and lists their own Events. The HTTP test exercised anonymous, Participant, and Organizer requests. | Verified for this slice |
+| FR-EVT-004 / BR-EVT-001 / BR-EVT-003–004 | Five invalid Create cases verified rejection and absence of unintended inserts. | Verified for this slice |
+| FR-EVT-006 / BR-AUT-004 | Edit allows owned Drafts. Tests covered approved-field updates and rejection of foreign, Published, and Cancelled Events. | Partial |
+
+On the local Development site, signed in as Organizer, created a test Event and confirmed it appeared as Draft in Manage My Events. Edited its title and verified the updated title and Draft status after saving.
