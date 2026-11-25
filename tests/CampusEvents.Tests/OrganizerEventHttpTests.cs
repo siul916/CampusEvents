@@ -1,4 +1,5 @@
 using System.Net;
+using System.Data.Common;
 using System.Text.RegularExpressions;
 using CampusEvents.Data;
 using CampusEvents.Models;
@@ -9,6 +10,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -32,7 +34,8 @@ public class OrganizerEventHttpTests
         return clock;
     }
 
-    private static WebApplicationFactory<Program> CreateHost(IsolatedSqlServerDatabase database, FakeTimeProvider clock)
+    private static WebApplicationFactory<Program> CreateHost(
+        IsolatedSqlServerDatabase database, FakeTimeProvider clock, DbCommandInterceptor? interceptor = null)
     {
         return new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
@@ -50,11 +53,110 @@ public class OrganizerEventHttpTests
             {
                 services.RemoveAll<DbContextOptions<ApplicationDbContext>>();
                 services.RemoveAll<ApplicationDbContext>();
-                services.AddDbContext<ApplicationDbContext>(options => options.UseSqlServer(database.ConnectionString));
+                services.AddDbContext<ApplicationDbContext>(options =>
+                {
+                    options.UseSqlServer(database.ConnectionString);
+                    if (interceptor is not null)
+                    {
+                        options.AddInterceptors(interceptor);
+                    }
+                });
                 services.RemoveAll<TimeProvider>();
                 services.AddSingleton<TimeProvider>(clock);
             });
         });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task EditAndPublish_ObserveTheFirstLockedDecision(bool editFirst)
+    {
+        await using var database = await IsolatedSqlServerDatabase.CreateAsync();
+        var clock = FixedClock();
+        var gate = new EventLockGate();
+        using var host = CreateHost(database, clock, gate);
+        var (ownerId, _) = await AccountsAsync(host);
+        var categoryId = await CategoryAsync(database);
+        var id = await EventAsync(database, categoryId, ownerId, "Locked Draft", EventStatus.Draft);
+        using var editor = Browser(host);
+        using var publisher = Browser(host);
+        await SignInAsync(editor, OwnerEmail);
+        await SignInAsync(publisher, OwnerEmail);
+        var fields = ValidFields(categoryId, await FormTokenAsync(editor, $"/Events/Edit/{id}"));
+        fields["Title"] = "Edited under lock";
+        fields["StartDateTime"] = "2026-04-14T10:00";
+        fields["EndDateTime"] = "2026-04-14T12:00";
+        var publishFields = new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = await FormTokenAsync(publisher, "/Events/Create")
+        };
+
+        Task<HttpResponseMessage> Edit() => SendFormAsync(editor, $"/Events/Edit/{id}", fields);
+        Task<HttpResponseMessage> Publish() => SendFormAsync(publisher, $"/Events/Publish/{id}", publishFields);
+        var timeout = TimeSpan.FromSeconds(20);
+        var first = editFirst ? Edit() : Publish();
+        Task<HttpResponseMessage>? second = null;
+        try
+        {
+            await gate.FirstAcquired.Task.WaitAsync(timeout);
+            second = editFirst ? Publish() : Edit();
+            await gate.SecondAttempted.Task.WaitAsync(timeout);
+            Assert.False(second.IsCompleted);
+        }
+        finally
+        {
+            gate.ReleaseFirst.TrySetResult();
+        }
+
+        using var firstResponse = await first.WaitAsync(timeout);
+        using var secondResponse = await second!.WaitAsync(timeout);
+        Assert.Equal("/Events/Manage", Location(firstResponse).AbsolutePath);
+        Assert.Equal("/Events/Manage", Location(secondResponse).AbsolutePath);
+
+        using var publishFeedback = await publisher.GetAsync("/Events/Manage");
+        await AssertFeedbackAsync(publishFeedback, editFirst ? "error-message" : "status-message",
+            editFirst ? "alert" : "status",
+            editFirst ? "A Draft Event can be published only before its start date and time." : "was published.");
+        var committed = await ReadEventAsync(database, id);
+        Assert.Equal(ownerId, committed.OrganizerId);
+        Assert.Equal("Edited under lock", committed.Title);
+        Assert.Equal(new DateTime(2026, 4, 14, 10, 0, 0), committed.StartDateTime);
+        Assert.Equal(editFirst ? EventStatus.Draft : EventStatus.Published, committed.Status);
+    }
+
+    private sealed class EventLockGate : DbCommandInterceptor
+    {
+        private int _attempts;
+        private readonly TimeSpan _timeout = TimeSpan.FromSeconds(20);
+        public TaskCompletionSource FirstAcquired { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource SecondAttempted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource ReleaseFirst { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (IsEventLock(command) && Interlocked.Increment(ref _attempts) == 2)
+            {
+                SecondAttempted.TrySetResult();
+            }
+            return ValueTask.FromResult(result);
+        }
+
+        public override async ValueTask<DbDataReader> ReaderExecutedAsync(
+            DbCommand command, CommandExecutedEventData eventData, DbDataReader result,
+            CancellationToken cancellationToken = default)
+        {
+            if (IsEventLock(command) && FirstAcquired.TrySetResult())
+            {
+                await ReleaseFirst.Task.WaitAsync(_timeout, cancellationToken);
+            }
+            return result;
+        }
+
+        private static bool IsEventLock(DbCommand command) =>
+            command.CommandText.Contains("FROM [Events] WITH (UPDLOCK, HOLDLOCK)", StringComparison.Ordinal);
     }
 
     private static HttpClient Browser(WebApplicationFactory<Program> host)

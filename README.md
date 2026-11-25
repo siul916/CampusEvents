@@ -1,42 +1,60 @@
 # Campus Events Management System (CEMS)
 
-Course Project #1 — server-rendered ASP.NET Core MVC application.
+Course Project #1. CEMS is an ASP.NET Core MVC application for browsing campus Events, reserving places, and administering Events and Categories.
 
-## Prerequisites
+## Repository layout
 
-- .NET 10.x SDK
+- `src/CampusEvents` contains the C# application, Razor Views, project CSS, Identity configuration and EF Core migrations.
+- `tests/CampusEvents.Tests` contains the xUnit HTTP and SQL Server regression tests.
+- `docs` contains [lesson evidence](docs/traceability.md), [acceptance evidence](docs/Project1-Traceability.md), [production readiness](docs/Production-Readiness.md), the [deployment procedure](docs/Operations-SOP.md), and [recovery and incident response](docs/Recovery-and-Incident-Response.md).
 
-## Run from the solution folder
+## Run locally
 
-```cmd
-dotnet build
-dotnet test
+Install the .NET 10 SDK and use SQL Server Express LocalDB on Windows or an instructor-approved SQL Server endpoint. Open the folder containing `CampusEvents.slnx`. Run from that folder.
+
+```powershell
+dotnet restore
+dotnet tool restore
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" 'Server=(localdb)\MSSQLLocalDB;Database=CampusEventsDb;Trusted_Connection=True' --project src/CampusEvents
+```
+
+The example connection is for Windows Development. Configure the four Development secret keys through .NET User Secrets. Choose distinct test emails and distinct passwords.
+
+| Secret key | Local value |
+| --- | --- |
+| `SeedAccounts:Organizer:Email` | Organizer test email |
+| `SeedAccounts:Organizer:Password` | Organizer test password |
+| `SeedAccounts:Administrator:Email` | Administrator test email |
+| `SeedAccounts:Administrator:Password` | Administrator test password |
+
+Each password requires at least eight characters, uppercase, lowercase and a digit. Keep values in User Secrets outside Git. The Development initializer retains the original sample Organizer ID and seeds the classroom catalog once.
+
+```powershell
+dotnet ef database update --project src/CampusEvents --startup-project src/CampusEvents -- --environment Development
 dotnet run --project src/CampusEvents
 ```
 
-If you want to use HTTPS run:
+Open the localhost address printed in the terminal. To use the HTTPS profile, trust the local development certificate with `dotnet dev-certs https --trust` and add `--launch-profile https` to the run command.
 
-```cmd
-dotnet dev-certs https --trust
+## Use the application
+
+- Visitors browse upcoming published Events, search by title or location, select a Category and page through results.
+- Authenticated participants register for eligible Events and manage their current Registrations.
+- Organizers manage their own Events and read their own attendance lists.
+- Administrators oversee Events, manage Organizer membership, and maintain Categories. Foreign roster access requires both Organizer and Administrator.
+
+## Verify and publish
+
+```powershell
+dotnet build
+dotnet test --no-build
+dotnet list CampusEvents.slnx package --include-transitive --vulnerable
+dotnet publish src/CampusEvents/CampusEvents.csproj -c Release -o artifacts/CampusEvents-Release
 ```
 
-once, from then on only this:
+Tests use a separate GUID-named migrated database per case and default to Windows LocalDB. On an approved alternate test SQL Server, use `CEMS_TEST_SQLSERVER` with a connection to `master` and authorized temporary-database permissions. Never point the fixture at a production server. Stop the Development app before rebuilding if Windows reports that the executable is in use.
 
-```cmd
-dotnet run --project src/CampusEvents --launch-profile https
-```
-
-If dependency restore reports a vulnerability, inspect the package advisory. Update the affected direct dependency to a compatible patched version, then rebuild and retest.
-
-```cmd
-dotnet package update --vulnerable --project src/CampusEvents
-```
-
-Open the URL printed by the application and select Events.
-
-## Current scope
-
-The application serves Home, Privacy, and Events pages through MVC, with shared navigation, project-owned CSS, and a controller-provided event title. It also includes an xUnit test project.
+Use the [deployment procedure](docs/Operations-SOP.md) for an approved host. Production needs protected configuration, a reviewed SQL Server migration and separate runtime/migration identities. The institution must approve the Event time zone and DST policy before deployment.
 
 ## Lesson 01 verification
 

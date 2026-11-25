@@ -1,4 +1,5 @@
 using System.Net;
+using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 using CampusEvents.Data;
 using CampusEvents.Models;
@@ -13,6 +14,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Time.Testing;
+using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace CampusEvents.Tests;
@@ -21,6 +23,138 @@ public class AuthenticationHttpTests
 {
     private const string ParticipantEmail = "student@example.test";
     private const string ParticipantPassword = "CampusTestPassword1!";
+
+    [Fact]
+    public async Task LoginBudget_IsIndependentOfAccountRegistration()
+    {
+        await using var database = await IsolatedSqlServerDatabase.CreateAsync();
+        using var host = CreateHost(database, FixedClock());
+        using var browser = CreateBrowserClient(host);
+        const string email = "login-budget@example.test";
+
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            using var allowed = await LoginAttemptAsync(browser, email, ParticipantPassword);
+            Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
+            Assert.Contains("Invalid login attempt.", await allowed.Content.ReadAsStringAsync());
+        }
+
+        using var rejected = await LoginAttemptAsync(browser, email, ParticipantPassword);
+        Assert.Equal(HttpStatusCode.TooManyRequests, rejected.StatusCode);
+        using var register = await RegisterThroughFormAsync(browser, email);
+        Assert.Equal(HttpStatusCode.Redirect, register.StatusCode);
+    }
+
+    [Fact]
+    public async Task AccountRegistration_EnforcesBudgetAndRecoversWithoutLeakingFormData()
+    {
+        await using var database = await IsolatedSqlServerDatabase.CreateAsync();
+        using var logs = new RequestLogCapture();
+        using var baseHost = CreateHost(database, FixedClock());
+        using var host = baseHost.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("AccountRateLimit:WindowSeconds", "5");
+            builder.ConfigureLogging(logging =>
+            {
+                logging.AddFilter<RequestLogCapture>(RequestLogCapture.Category, LogLevel.Information);
+                logging.AddProvider(logs);
+            });
+        });
+        using var browser = CreateBrowserClient(host);
+
+        const string allowedEmail = "allow-cems@example.test";
+        const string rejectedEmail = "reject-cems@example.test";
+        using var allowed = await RegisterThroughFormAsync(browser, allowedEmail);
+        Assert.Equal(HttpStatusCode.Redirect, allowed.StatusCode);
+        for (var attempt = 0; attempt < 4; attempt++)
+        {
+            using var duplicate = await RegisterThroughFormAsync(browser, allowedEmail);
+            Assert.Equal(HttpStatusCode.OK, duplicate.StatusCode);
+        }
+
+        using var rejected = await RegisterThroughFormAsync(browser, rejectedEmail);
+        Assert.Equal(HttpStatusCode.TooManyRequests, rejected.StatusCode);
+        Assert.Contains("Too many attempts.", await rejected.Content.ReadAsStringAsync());
+        Assert.InRange(rejected.Headers.RetryAfter?.Delta?.TotalSeconds ?? 0, 1, 5);
+
+        await using (var context = database.CreateContext())
+        {
+            Assert.Single(await context.Users.ToListAsync());
+            Assert.False(await context.Users.AnyAsync(user => user.Email == rejectedEmail));
+        }
+
+        await Task.Delay(rejected.Headers.RetryAfter!.Delta!.Value + TimeSpan.FromMilliseconds(250));
+        using var recovered = await RegisterThroughFormAsync(browser, rejectedEmail);
+        Assert.Equal(HttpStatusCode.Redirect, recovered.StatusCode);
+
+        var entry = Assert.Single(logs.Messages, message => message.Contains("StatusCode: 429"));
+        Assert.Contains("/Account/Register", entry);
+        Assert.Contains("POST", entry);
+        Assert.Contains("Duration", entry);
+        Assert.DoesNotContain(rejectedEmail, entry);
+        Assert.DoesNotContain(ParticipantPassword, entry);
+        Assert.DoesNotContain("__RequestVerificationToken", entry);
+        Assert.DoesNotContain("Cookie", entry);
+    }
+
+    [Fact]
+    public async Task NonDevelopmentError_RendersGeneric500AndLogsOnlyRequestMetadata()
+    {
+        await using var database = await IsolatedSqlServerDatabase.CreateAsync();
+        using var logs = new RequestLogCapture();
+        using var baseHost = CreateHost(database, FixedClock());
+        using var host = baseHost.WithWebHostBuilder(builder => builder.ConfigureLogging(logging =>
+        {
+            logging.AddFilter<RequestLogCapture>(RequestLogCapture.Category, LogLevel.Information);
+            logging.AddProvider(logs);
+        }));
+        using var browser = CreateBrowserClient(host);
+        using var catalog = await browser.GetAsync("/Events?search=PrivateQueryMarker");
+        Assert.Equal(HttpStatusCode.OK, catalog.StatusCode);
+        using var fault = await browser.GetAsync("/__test-only/fault");
+        Assert.Equal(HttpStatusCode.InternalServerError, fault.StatusCode);
+        var body = await fault.Content.ReadAsStringAsync();
+        Assert.Contains("Something went wrong", body);
+        Assert.Contains("Return to Events", body);
+        Assert.DoesNotContain(TestOnlyFaultController.FaultMarker, body);
+        Assert.DoesNotContain("Stack Trace", body, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(logs.Messages, message => message.Contains("/Events") &&
+            message.Contains("StatusCode: 200") && message.Contains("Duration"));
+        Assert.Contains(logs.Messages, message => message.Contains("StatusCode: 500") &&
+            message.Contains("GET") && message.Contains("Duration"));
+        Assert.All(logs.Messages, message =>
+        {
+            Assert.DoesNotContain("PrivateQueryMarker", message);
+            Assert.DoesNotContain(TestOnlyFaultController.FaultMarker, message);
+        });
+    }
+
+    private sealed class RequestLogCapture : ILoggerProvider
+    {
+        public const string Category = "Microsoft.AspNetCore.HttpLogging.HttpLoggingMiddleware";
+        public ConcurrentQueue<string> Messages { get; } = new();
+
+        public ILogger CreateLogger(string categoryName) => new CaptureLogger(
+            categoryName == Category ? Messages : null);
+
+        public void Dispose() { }
+
+        private sealed class CaptureLogger(ConcurrentQueue<string>? messages) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => messages is not null && logLevel == LogLevel.Information;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+                Func<TState, Exception?, string> formatter)
+            {
+                if (IsEnabled(logLevel))
+                {
+                    messages!.Enqueue(formatter(state, exception));
+                }
+            }
+        }
+    }
 
     private static FakeTimeProvider FixedClock()
     {
