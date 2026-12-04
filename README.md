@@ -2,17 +2,22 @@
 
 Course Project #1. CEMS is an ASP.NET Core MVC application for browsing campus Events, reserving places, and administering Events and Categories.
 
+Deployment status: awaiting a verified public Azure URL. See [Azure deployment](#azure-deployment).
+
 ## Repository layout
 
 - `src/CampusEvents` contains the C# application, Razor Views, project CSS, Identity configuration and EF Core migrations.
 - `tests/CampusEvents.Tests` contains the xUnit HTTP and SQL Server regression tests.
+- [RTM.MD](RTM.MD) maps the capstone use cases and acceptance IDs to implementation and evidence.
 - `docs` contains [lesson evidence](docs/traceability.md), [acceptance evidence](docs/Project1-Traceability.md), [production readiness](docs/Production-Readiness.md), the [deployment procedure](docs/Operations-SOP.md), and [recovery and incident response](docs/Recovery-and-Incident-Response.md).
 
 ## Run locally
 
-Install the .NET 10 SDK and use SQL Server Express LocalDB on Windows or an instructor-approved SQL Server endpoint. Open the folder containing `CampusEvents.slnx`. Run from that folder.
+Install the .NET 10 SDK and use SQL Server Express LocalDB on Windows or an instructor-approved SQL Server endpoint. Clone the final lesson and run from the folder containing `CampusEvents.slnx`.
 
 ```powershell
+git clone --branch lesson-09 https://github.com/siul916/CampusEvents.git
+cd CampusEvents
 dotnet restore
 dotnet tool restore
 dotnet user-secrets set "ConnectionStrings:DefaultConnection" 'Server=(localdb)\MSSQLLocalDB;Database=CampusEventsDb;Trusted_Connection=True' --project src/CampusEvents
@@ -55,6 +60,18 @@ dotnet publish src/CampusEvents/CampusEvents.csproj -c Release -o artifacts/Camp
 Tests use a separate GUID-named migrated database per case and default to Windows LocalDB. On an approved alternate test SQL Server, use `CEMS_TEST_SQLSERVER` with a connection to `master` and authorized temporary-database permissions. Never point the fixture at a production server. Stop the Development app before rebuilding if Windows reports that the executable is in use.
 
 Use the [deployment procedure](docs/Operations-SOP.md) for an approved host. Production needs protected configuration, a reviewed SQL Server migration and separate runtime/migration identities. The institution must approve the Event time zone and DST policy before deployment.
+
+## GitHub Actions
+
+[CEMS CI](.github/workflows/ci.yml) restores, builds and runs xUnit on a hosted Windows runner with isolated LocalDB databases. Each successful run uploads the tested Release package. Open the [Actions tab](https://github.com/siul916/CampusEvents/actions) to view the run, test results and artifact.
+
+## Azure deployment
+
+1. Verify the subscription, the Free F1 plan and the `simplemdb` App Service configuration in Azure. Verify the .NET 10 code runtime and copy the default HTTPS domain from the app's Overview. Confirm that the SQL database and its usage policy meet the deployment budget.
+2. Review the target schema and apply the EF Core migration script or bundle using an approved migration identity. Set `ConnectionStrings__DefaultConnection` in protected App Service settings for a separate runtime identity. Arrange approved demo users and events. Automatic catalog and test-account seeding runs only in Development.
+3. Configure GitHub's `production` environment and federated Azure OIDC identity for this repository. Limit its Azure deployment access to `simplemdb`. Set environment variables `AZURE_WEBAPP_NAME`, `AZURE_WEBAPP_URL`, `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, and `AZURE_SUBSCRIPTION_ID`. Keep database credentials in Azure's protected settings.
+4. Once the workflow is on the repository's default branch, run [CEMS CD (Azure)](.github/workflows/cd.yml) manually for `lesson-09`. It runs CI for that commit, deploys the resulting Release artifact, and checks the public Events catalog.
+5. Verify the deployed use cases UC-001 through UC-008 and add the confirmed public HTTPS URL at the top of this README. See the [deployment procedure](docs/Operations-SOP.md) for operational checks and recovery.
 
 ## Lesson 01 verification
 
