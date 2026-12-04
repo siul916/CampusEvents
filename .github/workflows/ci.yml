@@ -1,0 +1,50 @@
+name: CEMS CI
+
+on:
+  push:
+    branches: [lesson-09]
+  pull_request:
+    branches: [lesson-09]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    env:
+      CEMS_TEST_SQLSERVER: 'Server=(localdb)\MSSQLLocalDB;Database=master;Integrated Security=True;TrustServerCertificate=True'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Start SQL Server LocalDB
+        shell: pwsh
+        run: |
+          sqllocaldb start MSSQLLocalDB
+          if ($LASTEXITCODE -ne 0) { throw 'SQL Server LocalDB failed to start.' }
+      - name: Restore
+        run: dotnet restore CampusEvents.slnx
+      - name: Build Release
+        run: dotnet build CampusEvents.slnx --configuration Release --no-restore
+      - name: Run xUnit tests against LocalDB
+        run: dotnet test CampusEvents.slnx --configuration Release --no-build --logger trx --results-directory TestResults
+      - name: Upload test results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: cems-test-results
+          path: TestResults/*.trx
+      - name: Publish verified application
+        run: dotnet publish src/CampusEvents/CampusEvents.csproj --configuration Release --no-build --output artifacts/CampusEvents
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cems-release
+          path: artifacts/CampusEvents/
+          if-no-files-found: error

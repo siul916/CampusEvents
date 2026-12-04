@@ -1,0 +1,64 @@
+name: CEMS CD (Azure)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cems-azure-production
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/lesson-09'
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: ${{ vars.AZURE_WEBAPP_URL }}
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AZURE_WEBAPP_NAME: ${{ vars.AZURE_WEBAPP_NAME }}
+      AZURE_WEBAPP_URL: ${{ vars.AZURE_WEBAPP_URL }}
+      AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+    steps:
+      - name: Check deployment settings
+        shell: bash
+        run: |
+          : "${AZURE_CLIENT_ID:?Configure AZURE_CLIENT_ID in the production environment}"
+          : "${AZURE_TENANT_ID:?Configure AZURE_TENANT_ID in the production environment}"
+          : "${AZURE_SUBSCRIPTION_ID:?Configure AZURE_SUBSCRIPTION_ID in the production environment}"
+          test "$AZURE_WEBAPP_NAME" = simplemdb
+          [[ "$AZURE_WEBAPP_URL" =~ ^https://simplemdb(-[a-z0-9.-]+)?\.azurewebsites\.net/?$ ]]
+      - uses: actions/download-artifact@v4
+        with:
+          name: cems-release
+          path: release
+      - name: Sign in to Azure using OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ env.AZURE_CLIENT_ID }}
+          tenant-id: ${{ env.AZURE_TENANT_ID }}
+          subscription-id: ${{ env.AZURE_SUBSCRIPTION_ID }}
+      - name: Deploy verified Release artifact
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ env.AZURE_WEBAPP_NAME }}
+          package: release
+      - name: Verify the public event catalog
+        shell: bash
+        run: |
+          curl --fail --silent --show-error --retry 6 --retry-delay 10 --max-time 30 \
+            "${AZURE_WEBAPP_URL%/}/Events" --output response.html
+          grep -Fq 'Upcoming Campus Events' response.html
+          grep -Fq 'Search title or location' response.html
