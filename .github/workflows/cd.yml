@@ -2,6 +2,11 @@ name: CEMS CD (Azure)
 
 on:
   workflow_dispatch:
+    inputs:
+      publish_image_only:
+        description: 'Build and push the image without connecting to Azure'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -25,6 +30,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
+      packages: write
     env:
       AZURE_WEBAPP_NAME: ${{ vars.AZURE_WEBAPP_NAME }}
       AZURE_WEBAPP_URL: ${{ vars.AZURE_WEBAPP_URL }}
@@ -33,6 +39,7 @@ jobs:
       AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
     steps:
       - name: Check deployment settings
+        if: ${{ !inputs.publish_image_only }}
         shell: bash
         run: |
           : "${AZURE_CLIENT_ID:?Configure AZURE_CLIENT_ID in the production environment}"
@@ -40,22 +47,47 @@ jobs:
           : "${AZURE_SUBSCRIPTION_ID:?Configure AZURE_SUBSCRIPTION_ID in the production environment}"
           test "$AZURE_WEBAPP_NAME" = simplemdb
           [[ "$AZURE_WEBAPP_URL" =~ ^https://simplemdb(-[a-z0-9.-]+)?\.azurewebsites\.net/?$ ]]
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: cems-release
           path: release
+      - name: Build and publish the verified Release image
+        id: image
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          repository="ghcr.io/${GITHUB_REPOSITORY,,}"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker buildx build --platform linux/amd64 --file .github/workflows/Cems.Dockerfile \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --tag "$repository:$GITHUB_SHA" --push --metadata-file image-metadata.json release
+          digest=$(jq -er '.["containerimage.digest"]' image-metadata.json)
+          printf 'reference=%s@%s\n' "$repository" "$digest" >> "$GITHUB_OUTPUT"
+          docker logout ghcr.io
+      - name: Verify Azure can pull the image anonymously
+        if: ${{ !inputs.publish_image_only }}
+        env:
+          IMAGE: ${{ steps.image.outputs.reference }}
+        run: docker buildx imagetools inspect "$IMAGE"
       - name: Sign in to Azure using OIDC
+        if: ${{ !inputs.publish_image_only }}
         uses: azure/login@v2
         with:
           client-id: ${{ env.AZURE_CLIENT_ID }}
           tenant-id: ${{ env.AZURE_TENANT_ID }}
           subscription-id: ${{ env.AZURE_SUBSCRIPTION_ID }}
-      - name: Deploy verified Release artifact
+      - name: Deploy the verified Release image
+        if: ${{ !inputs.publish_image_only }}
         uses: azure/webapps-deploy@v3
         with:
           app-name: ${{ env.AZURE_WEBAPP_NAME }}
-          package: release
+          images: ${{ steps.image.outputs.reference }}
       - name: Verify the public event catalog
+        if: ${{ !inputs.publish_image_only }}
         shell: bash
         run: |
           curl --fail --silent --show-error --retry 6 --retry-delay 10 --max-time 30 \
