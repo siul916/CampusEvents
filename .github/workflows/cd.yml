@@ -45,8 +45,8 @@ jobs:
           : "${AZURE_CLIENT_ID:?Configure AZURE_CLIENT_ID in the production environment}"
           : "${AZURE_TENANT_ID:?Configure AZURE_TENANT_ID in the production environment}"
           : "${AZURE_SUBSCRIPTION_ID:?Configure AZURE_SUBSCRIPTION_ID in the production environment}"
-          test "$AZURE_WEBAPP_NAME" = simplemdb
-          [[ "$AZURE_WEBAPP_URL" =~ ^https://simplemdb(-[a-z0-9.-]+)?\.azurewebsites\.net/?$ ]]
+          test "$AZURE_WEBAPP_NAME" = campusevents-cems-2026
+          [[ "$AZURE_WEBAPP_URL" =~ ^https://campusevents-cems-2026(-[a-z0-9.-]+)?\.azurewebsites\.net/?$ ]]
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
