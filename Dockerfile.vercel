@@ -1,0 +1,18 @@
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+
+COPY src/CampusEvents/CampusEvents.csproj src/CampusEvents/
+RUN dotnet restore src/CampusEvents/CampusEvents.csproj
+
+COPY src/CampusEvents/ src/CampusEvents/
+RUN dotnet publish src/CampusEvents/CampusEvents.csproj \
+    --configuration Release --no-restore --output /publish /p:UseAppHost=false
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0
+WORKDIR /app
+COPY --from=build /publish/ .
+
+ENV ASPNETCORE_ENVIRONMENT=Production
+EXPOSE 8080
+USER $APP_UID
+ENTRYPOINT ["sh", "-c", "exec dotnet CampusEvents.dll --urls http://0.0.0.0:${PORT:-8080}"]

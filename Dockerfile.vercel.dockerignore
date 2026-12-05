@@ -1,0 +1,9 @@
+**/bin/
+**/obj/
+**/.env
+**/.env.*
+**/secrets.json
+**/*.pubxml
+**/*.pfx
+**/*.mdf
+**/*.ldf
